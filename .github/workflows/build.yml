@@ -1,7 +1,7 @@
 name: Build APK
 on:
   push:
-    branches: [main]
+    branches: [main, addons]
   workflow_dispatch:
 permissions:
   contents: write
@@ -43,6 +43,7 @@ jobs:
           name: rust-browser-apk
           path: RustBrowser.apk
       - name: Publish to Releases
+        if: github.ref == 'refs/heads/main'
         run: gh release create "v0.${{ github.run_number }}" RustBrowser.apk --title "Rust Browser 0.${{ github.run_number }}" --generate-notes --target "${{ github.sha }}"
         env:
           GH_TOKEN: ${{ github.token }}

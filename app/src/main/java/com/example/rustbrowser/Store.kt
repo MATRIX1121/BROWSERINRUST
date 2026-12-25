@@ -5,6 +5,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 data class Page(val title: String, val url: String)
+data class Script(val source: String, val on: Boolean)
 
 /** Settings, bookmarks, history and open tabs, kept on the device. */
 class Store(context: Context) {
@@ -32,6 +33,20 @@ class Store(context: Context) {
         pages.forEach { array.put(JSONObject().put("t", it.title).put("u", it.url)) }
         prefs.edit().putString(key, array.toString()).apply()
     }
+
+    var scripts: List<Script>
+        get() {
+            val array = JSONArray(prefs.getString("scripts", "[]"))
+            return (0 until array.length()).map {
+                val item = array.getJSONObject(it)
+                Script(item.optString("s"), item.optBoolean("on", true))
+            }
+        }
+        set(value) {
+            val array = JSONArray()
+            value.forEach { array.put(JSONObject().put("s", it.source).put("on", it.on)) }
+            prefs.edit().putString("scripts", array.toString()).apply()
+        }
 
     fun addHistory(page: Page) {
         val list = pages("history").filter { it.url != page.url }

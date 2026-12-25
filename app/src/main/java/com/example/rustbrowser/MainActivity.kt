@@ -3,6 +3,12 @@ package com.example.rustbrowser
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.DownloadManager
+import android.content.ComponentCallbacks2
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
+import android.graphics.drawable.Icon
+import android.print.PrintAttributes
+import android.print.PrintManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Bitmap
@@ -37,7 +43,10 @@ import android.widget.PopupMenu
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
 
 /** A tab holds only light data. A background tab has no WebView, to save RAM. */
 private class Tab {
@@ -68,6 +77,8 @@ class MainActivity : Activity() {
     @Volatile private var allowed = emptySet<String>()
     private var dark = false
     private var applied = ""
+    private var scripts = emptyList<Script>()
+    private val closed = mutableListOf<Page>()
 
     private val tab get() = tabs[current]
     private val surface get() = Color.parseColor(if (dark) "#202124" else "#FFFFFF")
@@ -80,6 +91,7 @@ class MainActivity : Activity() {
     private fun host(url: String) = Uri.parse(url).host ?: ""
     private fun settingsKey() =
         listOf("js", "images", "desktop", "block3p", "ads").joinToString { store.flag(it, true).toString() } +
+            store.flag("low_ram", false) +
             store.number("zoom", 100) + store.number("engine", 0) + allowed
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -96,6 +108,7 @@ class MainActivity : Activity() {
         if (!dark) window.decorView.systemUiVisibility =
             View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         readBlocker()
+        scripts = store.scripts
         buildInterface()
 
         if (store.flag("restore", true)) {
@@ -218,14 +231,22 @@ class MainActivity : Activity() {
             }
 
             override fun onPageFinished(v: WebView, url: String) {
+                runScripts(v, url)
                 if (owner.url.isNotEmpty() && store.flag("history_on", true)) {
                     store.addHistory(Page(v.title ?: owner.url, owner.url))
                 }
             }
 
             // Only web links load; other schemes are ignored.
-            override fun shouldOverrideUrlLoading(v: WebView, request: WebResourceRequest) =
-                request.url.scheme !in listOf("http", "https")
+            override fun shouldOverrideUrlLoading(v: WebView, request: WebResourceRequest): Boolean {
+                if (request.url.scheme !in listOf("http", "https")) return true
+                // A tapped link to a .user.js file offers to install it.
+                if (request.isForMainFrame && request.hasGesture() && isScriptLink(request.url.toString())) {
+                    fetchScript(request.url.toString())
+                    return true
+                }
+                return false
+            }
 
             // Runs off the main thread. Pages the user opens still load.
             override fun shouldInterceptRequest(
@@ -287,7 +308,7 @@ class MainActivity : Activity() {
         val desktop = owner.desktop || store.flag("desktop", false)
         view.settings.apply {
             javaScriptEnabled = store.flag("js", true)
-            loadsImagesAutomatically = store.flag("images", true)
+            loadsImagesAutomatically = store.flag("images", true) && !store.flag("low_ram", false)
             textZoom = store.number("zoom", 100)
             useWideViewPort = true
             loadWithOverviewMode = desktop
@@ -355,10 +376,10 @@ class MainActivity : Activity() {
     private fun closeTab(index: Int) {
         if (index == current) {
             destroyLive()
-            tabs.removeAt(index)
+            remember(tabs.removeAt(index))
             if (tabs.isEmpty()) newTab() else open(minOf(index, tabs.lastIndex))
         } else {
-            tabs.removeAt(index)
+            remember(tabs.removeAt(index))
             if (index < current) current--
             tabButton.text = tabs.size.toString()
         }
@@ -404,10 +425,14 @@ class MainActivity : Activity() {
         item("New tab") { newTab() }
         if (live?.canGoForward() == true) item("Forward") { live?.goForward() }
         item("Reload") { live?.reload() }
+        if (closed.isNotEmpty()) item("Reopen closed tab") { newTab(closed.removeAt(closed.lastIndex).url) }
         if (tab.url.isNotEmpty()) {
             item("Bookmark this page") { bookmark() }
             item("Share…") { share() }
             item("Find in page") { find() }
+            item("Translate") { translate() }
+            item("Save as PDF / Print") { printPage() }
+            item("Add to Home screen") { addShortcut() }
             item(if (tab.desktop) "Mobile site" else "Desktop site") {
                 tab.desktop = !tab.desktop
                 live?.let { applySettings(it, tab); it.reload() }
@@ -416,8 +441,144 @@ class MainActivity : Activity() {
         item("Bookmarks") { showPages("Bookmarks", "bookmarks") }
         item("History") { showPages("History", "history") }
         item("Downloads") { startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)) }
+        item("Add-ons") { showScripts() }
+        val low = store.flag("low_ram", false)
+        item(if (low) "Low RAM mode: on" else "Low RAM mode: off") {
+            store.setFlag("low_ram", !low)
+            applied = settingsKey()
+            live?.let {
+                applySettings(it, tab)
+                it.clearCache(false)
+                if (tab.url.isNotEmpty()) it.reload()
+            }
+            toast(if (low) "Images are back on" else "Images off; page is freed when you leave the app")
+        }
         item("Settings") { startActivity(Intent(this, SettingsActivity::class.java)) }
         menu.show()
+    }
+
+    private fun remember(old: Tab) {
+        if (old.url.isEmpty()) return
+        closed.add(Page(old.title, old.url))
+        if (closed.size > 10) closed.removeAt(0)
+    }
+
+    private fun translate() {
+        val target = java.util.Locale.getDefault().language
+        live?.loadUrl("https://translate.google.com/translate?sl=auto&tl=$target&u=" + Uri.encode(tab.url))
+    }
+
+    private fun printPage() {
+        val view = live ?: return
+        val name = tab.title
+        getSystemService(PrintManager::class.java)
+            .print(name, view.createPrintDocumentAdapter(name), PrintAttributes.Builder().build())
+    }
+
+    private fun addShortcut() {
+        val manager = getSystemService(ShortcutManager::class.java)
+        if (!manager.isRequestPinShortcutSupported) return toast("Your home screen does not support this")
+        val open = Intent(Intent.ACTION_VIEW, Uri.parse(tab.url), this, MainActivity::class.java)
+        val icon = tab.icon?.let { Icon.createWithBitmap(it) } ?: Icon.createWithResource(this, R.mipmap.ic_launcher)
+        val shortcut = ShortcutInfo.Builder(this, tab.url)
+            .setShortLabel(tab.title.ifBlank { host(tab.url) })
+            .setIcon(icon)
+            .setIntent(open)
+            .build()
+        manager.requestPinShortcut(shortcut, null)
+    }
+
+    private fun isScriptLink(url: String) = Uri.parse(url).path?.endsWith(".user.js") == true
+
+    private fun runScripts(view: WebView, url: String) {
+        scripts.forEachIndexed { i, script ->
+            if (script.on && Core.scriptApplies(script.source, url)) {
+                // The marker stops a second run if the page reports finishing twice.
+                view.evaluateJavascript(
+                    "(function(){if(window.__addon$i)return;window.__addon$i=1;\n${script.source}\n})();", null
+                )
+            }
+        }
+    }
+
+    private fun saveScripts(list: List<Script>) {
+        store.scripts = list
+        scripts = list
+        live?.reload()
+    }
+
+    private fun showScripts() {
+        val names = scripts.map { Core.scriptName(it.source) + if (it.on) "" else " (off)" }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Add-ons (user scripts)")
+            .setPositiveButton("Add from link") { _, _ -> askScriptLink() }
+            .setNegativeButton("Close", null)
+        if (names.isEmpty()) dialog.setMessage("No add-ons yet. Add a .user.js link.")
+        else dialog.setItems(names.toTypedArray()) { _, i -> editScript(i) }
+        dialog.show()
+    }
+
+    private fun editScript(index: Int) {
+        val script = scripts[index]
+        AlertDialog.Builder(this)
+            .setTitle(Core.scriptName(script.source))
+            .setPositiveButton(if (script.on) "Turn off" else "Turn on") { _, _ ->
+                saveScripts(scripts.mapIndexed { i, s -> if (i == index) s.copy(on = !s.on) else s })
+            }
+            .setNegativeButton("Remove") { _, _ -> saveScripts(scripts.filterIndexed { i, _ -> i != index }) }
+            .show()
+    }
+
+    private fun askScriptLink() {
+        val input = EditText(this).apply {
+            setSingleLine()
+            hint = "https://…/name.user.js"
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Add-on link")
+            .setView(input)
+            .setPositiveButton("Get") { _, _ -> fetchScript(input.text.toString().trim()) }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun fetchScript(link: String) {
+        if (!link.startsWith("https://")) return toast("Add-on links must start with https://")
+        thread {
+            val source = runCatching {
+                val connection = URL(link).openConnection() as HttpURLConnection
+                connection.connectTimeout = 15000
+                connection.readTimeout = 15000
+                connection.inputStream.bufferedReader().use { reader ->
+                    val text = StringBuilder()
+                    val buffer = CharArray(8192)
+                    while (true) {
+                        val n = reader.read(buffer)
+                        if (n < 0) break
+                        text.append(buffer, 0, n)
+                        check(text.length <= 1_000_000)
+                    }
+                    text.toString()
+                }
+            }.getOrNull()
+            runOnUiThread { if (!isFinishing && !isDestroyed) confirmScript(source) }
+        }
+    }
+
+    private fun confirmScript(source: String?) {
+        if (source == null || source.trimStart().startsWith("<") || "// ==UserScript==" !in source) {
+            return toast("That link is not a user script")
+        }
+        val name = Core.scriptName(source)
+        AlertDialog.Builder(this)
+            .setTitle("Install $name?")
+            .setMessage("It can read and change the pages it runs on, including what you type. Only install scripts you trust.")
+            .setPositiveButton("Install") { _, _ ->
+                saveScripts(scripts.filter { Core.scriptName(it.source) != name } + Script(source, true))
+                toast("Installed")
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun showBlocker() {
@@ -519,9 +680,23 @@ class MainActivity : Activity() {
     }
 
     private fun go() {
-        live?.loadUrl(Core.resolve(address.text.toString(), store.number("engine", 0)))
+        val target = Core.resolve(address.text.toString(), store.number("engine", 0))
+        if (isScriptLink(target)) fetchScript(target) else live?.loadUrl(target)
         address.clearFocus()
         getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(address.windowToken, 0)
+    }
+
+    // In Low RAM mode the page is freed once the app is out of sight.
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN && store.flag("low_ram", false) &&
+            fileCallback == null && fullscreen == null
+        ) suspendLive()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (live == null && tabs.isNotEmpty()) open(current)
     }
 
     override fun onResume() {

@@ -14,6 +14,9 @@ If it won't install over an older copy, uninstall the old one first.
 - Ad blocker button with a blocked count, on/off and per-site exceptions
 - Tabs with site icons, bookmarks, history, downloads, find in page, share, desktop site
 - Settings: search engine (Google by default), dark theme, text size, JavaScript, images, cookies, history, clear data, default browser
+- Add-ons: install `.user.js` user scripts from a link (no Chrome Web Store extensions, no `GM_` functions)
+- Low RAM mode: images off, and the page is freed when you leave the app
+- Translate, save as PDF or print, add to Home screen, reopen closed tab
 - Only the visible tab keeps a WebView, to save memory
 
 ## Limits

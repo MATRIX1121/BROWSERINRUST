@@ -1,4 +1,5 @@
 mod core;
+mod scripts;
 
 use jni::objects::{JClass, JString};
 use jni::sys::{jboolean, jint, jstring};
@@ -39,4 +40,26 @@ pub extern "system" fn Java_com_example_rustbrowser_Core_homePage<'l>(
     engine: jint,
 ) -> jstring {
     to_java(&mut env, core::home_page(dark != 0, engine))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_example_rustbrowser_Core_scriptName<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    source: JString<'l>,
+) -> jstring {
+    let source: String = env.get_string(&source).map(Into::into).unwrap_or_default();
+    to_java(&mut env, scripts::name(&source).to_string())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_example_rustbrowser_Core_scriptApplies<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    source: JString<'l>,
+    url: JString<'l>,
+) -> jboolean {
+    let source: String = env.get_string(&source).map(Into::into).unwrap_or_default();
+    let url: String = env.get_string(&url).map(Into::into).unwrap_or_default();
+    scripts::applies(&source, &url) as jboolean
 }
