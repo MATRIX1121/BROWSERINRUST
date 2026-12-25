@@ -30,7 +30,13 @@ jobs:
       - run: cargo install cargo-ndk --locked
       - run: cargo ndk -t arm64-v8a -t armeabi-v7a -o ../app/src/main/jniLibs build --release
         working-directory: rust
-      - run: gradle assembleRelease
+      - name: Build the app
+        run: |
+          set -o pipefail
+          gradle assembleRelease 2>&1 | tee /tmp/gradle.log || {
+            grep -E '^e:|error:' /tmp/gradle.log | head -9 | sed 's/^/::error::/'
+            exit 1
+          }
       - run: cp app/build/outputs/apk/release/app-release.apk RustBrowser.apk
       - uses: actions/upload-artifact@v4
         with:

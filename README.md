@@ -10,18 +10,16 @@ If it won't install over an older copy, uninstall the old one first.
 
 ## Features
 
-- Google search from the address bar and start page
-- Blocks requests to known ad and tracker domains ([StevenBlack hosts list](https://github.com/StevenBlack/hosts), MIT)
-- Site icons in the address bar and tab list
-- Tabs: tap to switch, hold to close
-- Low memory use: only the visible tab keeps a WebView; others reload when reopened
-- Dark theme
+- Chrome-style toolbar with a three-dot menu
+- Ad blocker button with a blocked count, on/off and per-site exceptions
+- Tabs with site icons, bookmarks, history, downloads, find in page, share, desktop site
+- Settings: search engine (Google by default), dark theme, text size, JavaScript, images, cookies, history, clear data, default browser
+- Only the visible tab keeps a WebView, to save memory
 
 ## Limits
 
 - Ads served from the same domain as the page, such as YouTube video ads, are not blocked.
-- Tabs are not kept after the app is closed.
-- No bookmarks or downloads yet.
+- No private browsing or sync.
 
 ## Project layout
 

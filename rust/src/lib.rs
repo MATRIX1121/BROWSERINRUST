@@ -1,19 +1,24 @@
 mod core;
 
 use jni::objects::{JClass, JString};
-use jni::sys::{jboolean, jstring};
+use jni::sys::{jboolean, jint, jstring};
 use jni::JNIEnv;
+
+fn to_java(env: &mut JNIEnv, text: String) -> jstring {
+    env.new_string(text)
+        .map(|s| s.into_raw())
+        .unwrap_or(std::ptr::null_mut())
+}
 
 #[no_mangle]
 pub extern "system" fn Java_com_example_rustbrowser_Core_resolve<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
     input: JString<'l>,
+    engine: jint,
 ) -> jstring {
     let input: String = env.get_string(&input).map(Into::into).unwrap_or_default();
-    env.new_string(core::resolve(&input))
-        .map(|s| s.into_raw())
-        .unwrap_or(std::ptr::null_mut())
+    to_java(&mut env, core::resolve(&input, engine))
 }
 
 #[no_mangle]
@@ -28,10 +33,10 @@ pub extern "system" fn Java_com_example_rustbrowser_Core_isBlocked<'l>(
 
 #[no_mangle]
 pub extern "system" fn Java_com_example_rustbrowser_Core_homePage<'l>(
-    env: JNIEnv<'l>,
+    mut env: JNIEnv<'l>,
     _class: JClass<'l>,
+    dark: jboolean,
+    engine: jint,
 ) -> jstring {
-    env.new_string(core::home_page())
-        .map(|s| s.into_raw())
-        .unwrap_or(std::ptr::null_mut())
+    to_java(&mut env, core::home_page(dark != 0, engine))
 }
