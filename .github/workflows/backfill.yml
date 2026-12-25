@@ -26,7 +26,13 @@ jobs:
             fi
             sha=$(gh run view "$run" --json headSha -q .headSha)
             pre=; [ "$n" -gt 9 ] && pre=--prerelease
-            gh run download "$run" -n rust-browser-apk -D "apk/$n" &&
-              gh release create "$tag" "apk/$n/RustBrowser.apk" --title "Rust Browser 0.$n" --notes-file "$notes" --target "$sha" --latest=false $pre || failed=1
+            gh run download "$run" -n rust-browser-apk -D "apk/$n" || { failed=1; continue; }
+            apk=$(find "apk/$n" -name '*.apk' | head -n 1)
+            [ -n "$apk" ] || { echo "::error::no APK in build $n"; ls -R "apk/$n"; failed=1; continue; }
+            [ "$apk" = "apk/$n/RustBrowser.apk" ] || mv "$apk" "apk/$n/RustBrowser.apk"
+            # GitHub will not let a build tag some old commits, so the tag then sits on main.
+            printf '\nBuilt from commit %s.\n' "$sha" >> "$notes"
+            create() { gh release create "$tag" "apk/$n/RustBrowser.apk" --title "Rust Browser 0.$n" --notes-file "$notes" --latest=false $pre --target "$1"; }
+            create "$sha" || create main || failed=1
           done
           exit $failed
