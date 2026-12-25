@@ -328,7 +328,12 @@ class MainActivity : Activity() {
                     .replaceFirst(Regex("\\(.*?\\)"), "(X11; Linux x86_64)")
                     .replace("Version/4.0 ", "")
                     .replace("Mobile ", "")
-            } else null
+            } else {
+                // Identify as a mobile browser rather than an app's embedded page.
+                WebSettings.getDefaultUserAgent(this@MainActivity)
+                    .replace("; wv", "")
+                    .replace("Version/4.0 ", "")
+            }
         }
         CookieManager.getInstance().setAcceptThirdPartyCookies(view, !store.flag("block3p", true))
     }

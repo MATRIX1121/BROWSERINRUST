@@ -43,7 +43,6 @@ jobs:
           name: rust-browser-apk
           path: RustBrowser.apk
       - name: Publish to Releases
-        if: github.ref == 'refs/heads/main'
-        run: gh release create "v0.${{ github.run_number }}" RustBrowser.apk --title "Rust Browser 0.${{ github.run_number }}" --generate-notes --target "${{ github.sha }}"
+        run: gh release create "v0.${{ github.run_number }}" RustBrowser.apk --title "Rust Browser 0.${{ github.run_number }}" --notes-file RELEASE_NOTES.md --target "${{ github.sha }}" ${{ github.ref != 'refs/heads/main' && '--prerelease' || '' }}
         env:
           GH_TOKEN: ${{ github.token }}
