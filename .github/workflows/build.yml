@@ -1,22 +1,42 @@
 name: Build APK
-on: [push, workflow_dispatch]
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: unzip -q RustBrowser.zip
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.9" }
+      # Keeps one signing key between builds so updates install over the old app.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: debug-keystore
+      - name: Get the ad and tracker list
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts -o /tmp/hosts \
+            && cat /tmp/hosts >> rust/blocklist.txt \
+            || echo "::warning::Using the short built-in blocklist"
+      - run: cargo test
+        working-directory: rust
       - run: rustup target add aarch64-linux-android armv7-linux-androideabi
       - run: cargo install cargo-ndk --locked
       - run: cargo ndk -t arm64-v8a -t armeabi-v7a -o ../app/src/main/jniLibs build --release
-        working-directory: rustbrowser/rust
-      - run: gradle assembleDebug
-        working-directory: rustbrowser
+        working-directory: rust
+      - run: gradle assembleRelease
+      - run: cp app/build/outputs/apk/release/app-release.apk RustBrowser.apk
       - uses: actions/upload-artifact@v4
         with:
           name: rust-browser-apk
-          path: rustbrowser/app/build/outputs/apk/debug/app-debug.apk
+          path: RustBrowser.apk
+      - name: Publish to Releases
+        run: gh release create "v0.${{ github.run_number }}" RustBrowser.apk --title "Rust Browser 0.${{ github.run_number }}" --generate-notes --target "${{ github.sha }}"
+        env:
+          GH_TOKEN: ${{ github.token }}
