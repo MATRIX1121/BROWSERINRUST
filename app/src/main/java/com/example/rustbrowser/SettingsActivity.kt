@@ -13,6 +13,7 @@ import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
+import java.io.File
 
 class SettingsActivity : Activity() {
     private lateinit var store: Store
@@ -39,6 +40,20 @@ class SettingsActivity : Activity() {
         build()
     }
 
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        val uri = data?.data ?: return
+        if (requestCode != 1 || resultCode != RESULT_OK) return
+        // A private copy keeps working if the original picture is moved.
+        val saved = runCatching {
+            val temp = File(filesDir, "background.new")
+            contentResolver.openInputStream(uri)!!.use { input -> temp.outputStream().use { input.copyTo(it) } }
+            check(temp.renameTo(File(filesDir, "background")))
+        }.isSuccess
+        if (saved) store.setNumber("bg", store.number("bg", 0) + 1)
+        toast(if (saved) "Background set" else "Could not read that picture")
+    }
+
     private fun build() {
         list.removeAllViews()
         heading("Search")
@@ -59,6 +74,16 @@ class SettingsActivity : Activity() {
         val size = store.number("zoom", 100)
         choice("Text size", sizes.map { "$it%" }.toTypedArray(), sizes.indexOf(size).coerceAtLeast(0)) {
             store.setNumber("zoom", sizes[it])
+        }
+
+        row("Choose home background picture") {
+            val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*")
+            startActivityForResult(pick, 1)
+        }
+        row("Use the built-in background") {
+            File(filesDir, "background").delete()
+            store.setNumber("bg", store.number("bg", 0) + 1)
+            toast("Background reset")
         }
 
         heading("Pages")

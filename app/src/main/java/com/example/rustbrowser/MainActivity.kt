@@ -92,7 +92,7 @@ class MainActivity : Activity() {
     private fun settingsKey() =
         listOf("js", "images", "desktop", "block3p", "ads").joinToString { store.flag(it, true).toString() } +
             store.flag("low_ram", false) +
-            store.number("zoom", 100) + store.number("engine", 0) + allowed
+            store.number("zoom", 100) + store.number("engine", 0) + store.number("bg", 0) + allowed
 
     override fun onCreate(savedInstanceState: Bundle?) {
         store = Store(this)
@@ -252,6 +252,7 @@ class MainActivity : Activity() {
             override fun shouldInterceptRequest(
                 v: WebView, request: WebResourceRequest
             ): WebResourceResponse? {
+                if (request.url.host == "appbg.invalid") return background(owner.url.isEmpty())
                 if (!adsOn || request.isForMainFrame || host(owner.url) in allowed) return null
                 if (!Core.isBlocked(request.url.toString())) return null
                 owner.blocked.incrementAndGet()
@@ -304,7 +305,17 @@ class MainActivity : Activity() {
         return view
     }
 
+    private fun background(onHome: Boolean): WebResourceResponse {
+        val file = java.io.File(filesDir, "background")
+        val data = if (onHome && file.exists()) file.inputStream() else "".byteInputStream()
+        return WebResourceResponse("image/*", null, data).apply {
+            responseHeaders = mapOf("Cache-Control" to "no-store")
+        }
+    }
+
     private fun applySettings(view: WebView, owner: Tab) {
+        // Android 13 and newer can darken sites that have no dark style of their own.
+        if (Build.VERSION.SDK_INT >= 33) view.settings.isAlgorithmicDarkeningAllowed = dark
         val desktop = owner.desktop || store.flag("desktop", false)
         view.settings.apply {
             javaScriptEnabled = store.flag("js", true)
@@ -442,6 +453,10 @@ class MainActivity : Activity() {
         item("History") { showPages("History", "history") }
         item("Downloads") { startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)) }
         item("Add-ons") { showScripts() }
+        item(if (dark) "Dark mode: on" else "Dark mode: off") {
+            store.setFlag("dark", !dark)
+            recreate()
+        }
         val low = store.flag("low_ram", false)
         item(if (low) "Low RAM mode: on" else "Low RAM mode: off") {
             store.setFlag("low_ram", !low)

@@ -44,7 +44,13 @@ pub fn home_page(dark: bool, engine: i32) -> String {
     ];
     let tiles: String = SITES
         .iter()
-        .map(|(name, url)| format!("<a href=\"{url}\"><b>{}</b>{name}</a>", &name[..1]))
+        .map(|(name, url)| {
+            // The letter stays if the icon cannot load.
+            format!(
+                "<a href=\"{url}\"><b>{}<img alt=\"\" src=\"{url}/favicon.ico\"></b>{name}</a>",
+                &name[..1]
+            )
+        })
         .collect();
     let (bg, fg, card) = if dark {
         ("#202124", "#e8eaed", "#303134")
@@ -52,16 +58,29 @@ pub fn home_page(dark: bool, engine: i32) -> String {
         ("#ffffff", "#202124", "#f1f3f4")
     };
     let action = search_url(engine);
+    // Built-in night or day hills, shown when no picture has been chosen.
+    let (sky, far, near, veil) = if dark {
+        ("%230b1026", "%231c2550", "%23111733", "rgba(0,0,0,.35)")
+    } else {
+        ("%23bfe3ff", "%2390c695", "%235fa872", "rgba(255,255,255,.35)")
+    };
+    let hills = format!(
+        "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 200' preserveAspectRatio='xMidYMid slice'>\
+<path fill='{sky}' d='M0 0H100V200H0z'/><path fill='{far}' d='M0 150Q25 120 55 145T100 135V200H0z'/>\
+<path fill='{near}' d='M0 175Q35 145 70 172T100 165V200H0z'/></svg>"
+    );
     format!(
         "<!doctype html><meta charset=utf-8>\
 <meta name=viewport content=\"width=device-width,initial-scale=1\">\
-<style>body{{margin:0;font-family:sans-serif;background:{bg};color:{fg};text-align:center}}\
+<style>body{{margin:0;min-height:100vh;font-family:sans-serif;color:{fg};text-align:center;\
+background:linear-gradient({veil},{veil}),url(https://appbg.invalid/bg) center/cover,url(\"{hills}\") center/cover,{bg}}}\
 h1{{margin:0;padding:13vh 0 24px;font-size:34px;font-weight:500}}\
 input{{box-sizing:border-box;width:88%;padding:15px 22px;border:0;border-radius:28px;\
 background:{card};color:{fg};font-size:16px}}\
 nav{{display:grid;grid-template-columns:repeat(4,1fr);gap:22px 4px;padding:34px 12px}}\
 a{{color:{fg};text-decoration:none;font-size:12px}}\
-b{{display:block;width:50px;height:50px;line-height:50px;margin:0 auto 8px;border-radius:50%;\
+b img{{position:absolute;left:11px;top:11px;width:28px;height:28px;border-radius:6px;background:{card}}}\
+b{{position:relative;display:block;width:50px;height:50px;line-height:50px;margin:0 auto 8px;border-radius:50%;\
 background:{card};font-size:20px;font-weight:500}}</style>\
 <h1>Rust Browser</h1>\
 <form action=\"{action}\"><input name=q placeholder=\"Search or type web address\"></form>\
