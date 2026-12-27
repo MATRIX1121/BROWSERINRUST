@@ -23,6 +23,8 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
     }
+    // wry's generated Logger.kt reads BuildConfig.DEBUG.
+    buildFeatures { buildConfig = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
