@@ -1,14 +1,8 @@
-[package]
-name = "browser_core"
-version = "0.1.0"
-edition = "2021"
+[workspace]
+resolver = "2"
+members = ["core", "app"]
 
-[lib]
-crate-type = ["cdylib", "rlib"]
-
-[dependencies]
-jni = "0.21"
-
+# Small binary. The web view comes from the system, so only the glue is here.
 [profile.release]
 opt-level = "z"
 lto = true

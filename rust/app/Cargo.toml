@@ -1,0 +1,24 @@
+[package]
+name = "browser-app"
+version = "0.1.0"
+edition = "2021"
+description = "A tiny browser that uses the web view of the system."
+license = "MIT"
+rust-version = "1.80"
+
+[lib]
+name = "browser_app"
+crate-type = ["rlib", "cdylib"]
+
+[[bin]]
+name = "browser"
+path = "src/main.rs"
+
+[dependencies]
+browser-core = { path = "../core" }
+wry = "0.58"
+tao = { version = "0.38", features = ["rwh_06"] }
+
+[package.metadata.android]
+package = "com.example.rustbrowser"
+apk_name = "RustBrowser"

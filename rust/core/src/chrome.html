@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    height: 40px;
+    overflow: hidden;
+    font: 13px system-ui, sans-serif;
+    background: #f2f2f2;
+    color: #111;
+  }
+  @media (prefers-color-scheme: dark) {
+    html, body { background: #222; color: #eee; }
+    input { background: #111 !important; color: #eee !important; border-color: #444 !important; }
+    button { color: #eee !important; }
+  }
+  body { display: flex; align-items: center; gap: 4px; padding: 0 6px; }
+  button {
+    width: 28px; height: 28px; flex: 0 0 auto;
+    border: 0; border-radius: 6px; background: transparent;
+    font-size: 15px; line-height: 1; cursor: pointer; color: #111;
+  }
+  button:hover { background: rgba(128, 128, 128, 0.25); }
+  input {
+    flex: 1 1 auto; height: 28px; min-width: 0;
+    padding: 0 10px;
+    border: 1px solid #c8c8c8; border-radius: 14px;
+    background: #fff; color: #111; font: inherit;
+    outline: none;
+  }
+  input:focus { border-color: #3b82f6; }
+</style>
+</head>
+<body>
+  <button id="back" title="Back (Alt+Left)">&#8592;</button>
+  <button id="forward" title="Forward (Alt+Right)">&#8594;</button>
+  <button id="reload" title="Reload (Ctrl+R)">&#8635;</button>
+  <input id="url" type="text" spellcheck="false" autocomplete="off"
+         placeholder="Type a URL or a search" title="Address (Ctrl+L)">
+  <script>
+    // The click handlers and the Enter key only send a text command to Rust.
+    // Rust does all of the browser work.
+    var bar = document.getElementById('url');
+    function send(cmd) { window.ipc.postMessage(cmd); }
+
+    document.getElementById('back').onclick = function () { send('back'); };
+    document.getElementById('forward').onclick = function () { send('forward'); };
+    document.getElementById('reload').onclick = function () { send('reload'); };
+
+    bar.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') {
+        send('navigate ' + bar.value);
+      } else if (e.key === 'Escape') {
+        bar.blur();
+        send('blur-url');
+      }
+    });
+
+    // Rust calls these two functions.
+    window.showUrl = function (url) {
+      bar.value = url;
+      bar.focus();
+      bar.select();
+    };
+    window.setUrl = function (url) {
+      if (document.activeElement !== bar) bar.value = url;
+    };
+  </script>
+</body>
+</html>

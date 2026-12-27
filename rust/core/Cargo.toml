@@ -1,0 +1,8 @@
+[package]
+name = "browser-core"
+version = "0.1.0"
+edition = "2021"
+description = "Plain Rust logic: URL handling and browser commands."
+license = "MIT"
+
+[dependencies]
