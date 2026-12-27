@@ -37,7 +37,7 @@ jobs:
         run: |-
           set -o pipefail
           gradle assembleRelease 2>&1 | tee /tmp/gradle.log || {
-            while IFS= read -r line; do echo "::error::$line"; done < <(sed -n '/What went wrong/,$p' /tmp/gradle.log | head -10)
+            while IFS= read -r line; do echo "::error::$line"; done < <(grep -E '^e: ' /tmp/gradle.log | head -6; sed -n '/What went wrong/,$p' /tmp/gradle.log | head -4)
             exit 1
           }
       - run: cp app/build/outputs/apk/release/app-release.apk RustBrowser.apk
